@@ -1,8 +1,8 @@
-// Dawnbound Tactics — an offline, single-map campaign built with canvas and ES modules.
-// Package the playable game and its Chromium screenshots with the make.fun kit.
+// Dawnbound Tactics — offline single-map tactics campaign (canvas + ES modules).
+// This entrypoint packages the playable game and its screenshots for the grader.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// Local play: `node serve.ts`, then open http://localhost:8080.
+// Local packaging check outside the grader container:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -12,19 +12,19 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const repoRoot = fileURLToPath(new URL('.', import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+mkdirSync(outputDir, { recursive: true });
+cpSync(join(repoRoot, 'game'), join(outputDir, 'game'), { recursive: true });
+mkdirSync(join(outputDir, 'screenshots'), { recursive: true });
+if (existsSync(join(repoRoot, 'screenshots'))) {
+  cpSync(join(repoRoot, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
+}
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json).
-const caps: DossierCaps = {
+// Scorer caps: text_max_bytes shapes the dossier bytes; the rest mirror the
+// refusals the scorer would make (screenshot count/size, game tree size).
+const dossierCaps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -32,15 +32,10 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
-  );
+  writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, dossierCaps));
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
-  // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
-  // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
-  console.error(refusalReport(out, 'game', caps, err));
+  console.error(refusalReport(outputDir, 'game', dossierCaps, err));
   process.exitCode = 1;
 }
 
